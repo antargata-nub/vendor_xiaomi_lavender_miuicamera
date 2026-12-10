@@ -1,6 +1,7 @@
 LOCAL_PATH := $(call my-dir)
 
-ifeq ($(TARGET_DEVICE),ginkgo)
+ifeq ($(TARGET_DEVICE),lavender)
+ifneq ($(WITH_LAVENDER_LEICA_CAMERA),false)
 
 EXTRAPHOTOLIBS := \
     libdoc_photo.so \
@@ -17,9 +18,10 @@ EXTRAPHOTOLIB_SYMLINKS := $(addprefix $(TARGET_OUT)/priv-app/MiuiExtraPhoto/lib/
 $(EXTRAPHOTOLIB_SYMLINKS):
 	@echo "Creating MiuiExtraPhoto lib link: $@"
 	@mkdir -p $(dir $@)
-	@rm -rf $@
+	@rm -f $@
 	$(hide) ln -sf /system/lib64/$(notdir $@) $@
 
 ALL_DEFAULT_INSTALLED_MODULES += $(EXTRAPHOTOLIB_SYMLINKS)
 
+endif
 endif

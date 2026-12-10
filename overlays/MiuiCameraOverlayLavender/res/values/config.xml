@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_custom_style_default">0</string>
+    <bool name="pref_leica_default">true</bool>
+    <bool name="pref_gphotos_default">true</bool>
+
+    <!-- Lavender uses the QCamera HAL, without Xiaomi's MiAlgoEngine service. -->
+    <bool name="pref_camera_parallel_process_enable_default">false</bool>
+    <bool name="pref_parallelfront_default">false</bool>
+    <bool name="pref_parallelportrait_default">false</bool>
+    <bool name="pref_parallelnight_default">false</bool>
+    <bool name="pref_ultra_parallel_default">false</bool>
+    <bool name="pref_mivi2_default">false</bool>
+    <bool name="pref_portraitfix_default">true</bool>
+
+    <!-- There are no ultrawide, macro or telephoto lenses on lavender. -->
+    <string name="pref_uw_default">0</string>
+    <string name="pref_macro_default">0</string>
+    <bool name="pref_tele_default">false</bool>
+    <bool name="pref_supertele_default">false</bool>
+    <bool name="pref_camera_dual_sat_enable_default">false</bool>
+    <bool name="pref_camera_mfnr_sat_enable_default">false</bool>
+    <bool name="pref_camera_video_sat_enable_default">false</bool>
+    <bool name="pref_camera_video_sat60fps_enable_default">false</bool>
+    <bool name="pref_camera_ultra_wide_ldc_default">false</bool>
+
+    <!-- Start with HAL-advertised video modes; do not force 60fps or EIS. -->
+    <bool name="pref_1080p60_default">false</bool>
+    <bool name="pref_front1080p60_default">false</bool>
+    <bool name="pref_4k60_default">false</bool>
+    <bool name="pref_eis_default">false</bool>
+    <bool name="pref_front_eis_default">false</bool>
+    <bool name="pref_1080p60EIS_default">false</bool>
+    <bool name="pref_4kEIS_default">false</bool>
+    <bool name="pref_camera_movie_solid_default">false</bool>
+</resources>

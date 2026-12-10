@@ -5,9 +5,6 @@
 //
 
 soong_namespace {
-    imports: [
-        "vendor/xiaomi/ginkgo",
-    ],
 }
 
 cc_prebuilt_library_shared {

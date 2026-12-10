@@ -3,9 +3,9 @@
     <!--whether the device is pad-->
     <bool name="is_pad">false</bool>
     <!--whether the device is xiaomi-->
-    <bool name="is_xiaomi">false</bool>
+    <bool name="is_xiaomi">true</bool>
     <!--whether the device is hongmi-->
-    <bool name="is_hongmi">true</bool>
+    <bool name="is_hongmi">false</bool>
     <!--whether the device is redmi-->
     <bool name="is_redmi">true</bool>
     <!--whether the device support alpha optimized-->
@@ -113,7 +113,7 @@
     <!--whether support burst shoot in camera-->
     <bool name="support_camera_burst_shoot">true</bool>
     <!--whether support solid recording in camera-->
-    <bool name="support_camera_movie_solid">true</bool>
+    <bool name="support_camera_movie_solid">false</bool>
     <!--whether support shader effect in camera-->
     <bool name="support_camera_shader_effect">true</bool>
     <!--whether support skin beauty in camera-->
@@ -135,7 +135,7 @@
     <!--whether support boosting screen brightness in camera-->
     <bool name="support_camera_boost_brightness">true</bool>
     <!-- whether support dynamic light spot in portrait module  -->
-    <bool name="support_camera_dynamic_light_spot">true</bool>
+    <bool name="support_camera_dynamic_light_spot">false</bool>
     <!--whether taking lower size panorama in camera-->
     <bool name="is_lower_size_panorama">false</bool>
     <!--whether support full size panorama in camera-->
@@ -260,7 +260,7 @@
     </string-array>
     <bool name="support_tap_fingerprint_sensor_to_home">false</bool>
     <!-- finger for alipay. default do not need config. -->
-    <string name="finger_alipay_ifaa_model">Xiaomi-ginkgo</string>
+    <string name="finger_alipay_ifaa_model">Xiaomi-lavender</string>
     <!-- type of soter finger pay, config by owner of soter -->
     <integer name="type_soter_finger_pay">2</integer>
     <!-- finger record, config by owner -->
@@ -364,7 +364,7 @@
     <!--whether paper mode and screen effect is compatible-->
     <bool name="is_compatible_paper_and_screen_effect">true</bool>
     <!--whether support optical zoom in camera-->
-    <bool name="is_support_optical_zoom">true</bool>
+    <bool name="is_support_optical_zoom">false</bool>
     <!-- whether support LDAC -->
     <bool name="support_ldac">false</bool>
     <!--whether support portrait in camera-->
@@ -378,7 +378,7 @@
     <!--whether front camera support bokeh or not-->
     <bool name="support_front_bokeh">true</bool>
     <!--whether front camera support mfnr with face beauty-->
-    <bool name="support_front_beauty_mfnr">true</bool>
+    <bool name="support_front_beauty_mfnr">false</bool>
     <!--whether camera support portrait mode switch -->
     <bool name="camera_is_support_portrait_front">true</bool>
     <!--whether camera support 3D face beauty-->
@@ -386,7 +386,7 @@
     <!--whether camera support HFR video mode-->
     <bool name="support_video_hfr_mode">false</bool>
     <!--whether camera support superresolution mode-->
-    <bool name="support_super_resolution">true</bool>
+    <bool name="support_super_resolution">false</bool>
     <!--whether camera support front flash-->
     <bool name="support_front_flash">true</bool>
     <!--whether support psensor in pocket mode (true by default)-->

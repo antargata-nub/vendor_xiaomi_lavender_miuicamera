@@ -12,6 +12,6 @@ binder_call(vendor_hal_camerapostproc_xiaomi_server, vendor_hal_camerapostproc_x
 binder_call(hal_camera_default, platform_app)
 
 # Allow camera to read over /dev/adsprpc-smd-secure
-allow hal_camera_default vendor_xdsp_device:chr_file r_file_perms;
+allow hal_camera_default xdsp_device:chr_file r_file_perms;
 
 dontaudit hal_camera_default default_prop:file read;
