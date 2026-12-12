@@ -155,6 +155,14 @@ because its factory ignores that resource. See [PARALLEL_PROCESSING.md](PARALLEL
 for the patch and regression checks. Software JPEG encoding may cost more CPU,
 memory and time; runtime stability still needs testing on the phone.
 
+Follow-up device testing found incorrect photo colors with parallel processing,
+including captures without a watermark, and a close with the normal watermark.
+The build patch now normalizes all three Y/U/V planes using their row and pixel
+strides before software JPEG encoding and watermark-region extraction. It also
+uses the image crop dimensions and translates watermark coordinates accordingly.
+Retest colors with no watermark, Leica watermark and normal watermark after the
+rebuild. The normal-watermark close still needs a fresh crash log if it persists.
+
 This tree now installs `/vendor/lib64/libmialgoengine.so`, its ARM64 algorithm
 dependencies, single-camera ClearShot and the bokeh engine's two data files.
 This fixes the missing native payload identified in the earlier investigation.

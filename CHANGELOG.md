@@ -1,5 +1,31 @@
 # Catatan perubahan lavender / Leica
 
+## 2026-12-12 — Normalisasi YUV encoder software dan area watermark
+
+Setelah fix pemilihan encoder, pengguna melaporkan Photo parallel dengan watermark
+Leica dapat menyimpan foto, tetapi warna salah meskipun watermark dimatikan dan
+watermark biasa masih FC. Belum ada log baru untuk mengidentifikasi exception
+watermark biasa.
+
+`tools/patch_miuicamera_reprocessor.py` sekarang mengganti salinan buffer mentah
+pada `SoftwareCodecReprocessor.doCompress()` dan helper penyimpan area watermark
+dengan converter NV21 bawaan APK yang membaca Y, U, V beserta row/pixel stride.
+Dimensi JPEG mengikuti crop gambar; koordinat area watermark diterjemahkan ke
+crop memakai Rect lokal. Blok pengganti diisi NOP hingga ukuran semula, sehingga
+offset DEX tetap. APK sumber tetap dipakai sebagai input yang diverifikasi hash.
+
+Lima tes host yang diperbarui lolos. Build modul `MiuiCamera` berhasil (exit code
+`0`, 221,5 detik, 189 langkah). APK output memuat DEX hasil patch yang tepat;
+disassembly/reassembly kelas terkait, CRC ZIP, kesamaan 11.680 member lainnya dan
+tanda tangan v3 lolos. Perbandingan ART tidak menambah hard error pada kelas yang
+diubah; verifikasi seluruh APK tetap berhenti pada tiga error profil perangkat
+lain yang juga ada di APK sumber. Laporan ada di
+`/tmp/opencode/lavender-yuv-build-check.json` dan
+`/tmp/opencode/lavender-yuv-output-check.json`.
+
+Rebuild ROM dapat memakai patch lokal ini. Warna foto dan FC watermark biasa masih
+harus diuji setelah flash; kumpulkan log baru jika FC berlanjut.
+
 ## 2026-12-12 — Perbaikan pemilihan encoder JPEG untuk parallel processing
 
 Log `lavender-camera-log.txt` dari pengguna berisi sembilan crash identik pada

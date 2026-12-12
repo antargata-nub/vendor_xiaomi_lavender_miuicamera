@@ -162,6 +162,7 @@ cc_prebuilt_library_shared {
 
 // This APK hardcodes VIRTUAL_CAMERA and ignores the preferred-reprocessor
 // resource. Lavender has no virtual camera; encode processed YUV in software.
+// Normalize Y/U/V row and pixel strides before JPEG encoding and watermark crops.
 python_binary_host {
     name: "lavender_leica_patch_reprocessor",
     main: "tools/patch_miuicamera_reprocessor.py",

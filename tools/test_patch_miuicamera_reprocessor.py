@@ -17,16 +17,25 @@ SOURCE_APK = (Path(__file__).resolve().parents[1]
 
 
 class ReprocessorPatchTest(unittest.TestCase):
-    def test_only_reprocessor_choice_and_dex_integrity_fields_change(self):
+    def test_only_audited_code_blocks_and_dex_integrity_fields_change(self):
         with zipfile.ZipFile(SOURCE_APK) as archive:
             original = archive.read(patcher.DEX_MEMBER)
         patched = patcher.patch_dex(original)
         self.assertEqual(len(original), len(patched))
-        self.assertEqual(patched[:8], original[:8])
-        self.assertEqual(patched[32:patcher.CHOICE_OFFSET + 1],
-                         original[32:patcher.CHOICE_OFFSET + 1])
-        self.assertEqual(patched[patcher.CHOICE_OFFSET + 2:],
-                         original[patcher.CHOICE_OFFSET + 2:])
+        ranges = [
+            (8, 32),
+            (patcher.CHOICE_OFFSET + 1, patcher.CHOICE_OFFSET + 2),
+            (patcher.YUV_OFFSET, patcher.YUV_OFFSET + patcher.YUV_SIZE),
+            (patcher.JPEG_RECT_OFFSET, patcher.JPEG_RECT_OFFSET + patcher.JPEG_RECT_SIZE),
+            (patcher.WATERMARK_OFFSET, patcher.WATERMARK_OFFSET + patcher.WATERMARK_SIZE),
+        ]
+        previous_end = 0
+        for start, end in ranges:
+            self.assertEqual(patched[previous_end:start], original[previous_end:start],
+                             "Unexpected change before " + hex(start))
+            self.assertNotEqual(patched[start:end], original[start:end])
+            previous_end = end
+        self.assertEqual(patched[previous_end:], original[previous_end:])
         self.assertEqual(original[patcher.CHOICE_OFFSET:patcher.CHOICE_OFFSET + 2],
                          bytes.fromhex("12 02"))
         self.assertEqual(patched[patcher.CHOICE_OFFSET:patcher.CHOICE_OFFSET + 2],

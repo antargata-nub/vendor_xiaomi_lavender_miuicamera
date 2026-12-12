@@ -43,10 +43,12 @@ Software JPEG compression can increase capture latency and CPU/memory use.
 
 The Soong genrule `lavender_leica_camera_apk` applies the patch before the existing
 `MiuiCamera` app import signs it with the ROM platform certificate. The script
-requires the pinned source APK and DEX SHA-256, checks the instruction context,
-changes one instruction byte, and recomputes the DEX SHA-1 and Adler-32 fields.
-It preserves the DEX layout and all other ZIP member contents. The checked-in
-APK and `camera-blob-provenance.sha256` continue to identify the original payload.
+requires the pinned source APK and DEX SHA-256, checks the instruction context
+and original block hashes, and recomputes the DEX SHA-1 and Adler-32 fields.
+In addition to the factory constant, the YUV follow-up below replaces three
+instruction blocks, NOP-padding them to retain the DEX layout. All other ZIP
+member contents are preserved. The checked-in APK and
+`camera-blob-provenance.sha256` continue to identify the original payload.
 
 Run the host regression checks from the port root with:
 
@@ -54,7 +56,8 @@ Run the host regression checks from the port root with:
 python3 tools/test_patch_miuicamera_reprocessor.py
 ```
 
-All five host tests passed. The `MiuiCamera` module build then completed with
+For the initial factory-only patch, all five host tests passed. That `MiuiCamera`
+module build completed with
 exit code `0` in 338.1 seconds (187 steps). The installed output's factory was
 disassembled and differs only by `const/4 v2, 0x0` becoming `const/4 v2, 0x2`.
 Its patched DEX SHA-256 is
@@ -75,6 +78,50 @@ Repeat captures, rotation, 1x/2x and reopening. Then retest the settings that
 triggered the supplied crash, including filters/watermarks when applicable.
 If logs still select `VIRTUAL_CAMERA`, check whether an installed app update is
 overriding the new system APK using `adb shell pm path com.android.camera`.
+
+### YUV colors and normal watermark follow-up
+
+After the factory fix, the user reports that parallel Photo with the Leica
+watermark saves successfully. Colors are incorrect even without a watermark,
+and the normal watermark still closes the app. The available device log predates
+these symptoms, so it does not identify the normal-watermark exception.
+
+`SoftwareCodecReprocessor.doCompress()` bulk-copies the Y buffer and plane 2,
+then presents them to `YuvImage` as NV21. This assumes interleaved VU and ignores
+pixel stride. `Util.a(Image, Rect, boolean, int, byte[])`, used to save the region
+under the normal watermark, also bulk-copies plane capacities from their current
+positions and relies on a vendor chroma-order flag. These assumptions can produce
+invalid color bytes or buffer-read failures with other valid YUV plane layouts.
+
+The patch routes both readers through the APK's existing `ImageUtil.h(Image)`
+converter. It reads the Y, U and V planes with their row/pixel strides and emits
+tightly packed NV21 for `Image.getCropRect()`. The JPEG encoder uses that crop's
+dimensions and default packed strides. Watermark extraction uses packed row width
+and a local Rect translated by the image crop's origin, preserving the caller's
+Rect. The existing JPEG callback and watermark JPEG compressor are retained.
+
+The updated five host tests pass. The `MiuiCamera` module build completed with
+exit code `0` in 221.5 seconds (189 steps). The installed APK's `classes4.dex`
+matches the patcher output, with SHA-256
+`fc989d6138c110b06cb2ca4c42dc84301accf3a688c5a516c7e9e99d8464d3f5`.
+Disassembly/reassembly of the affected classes, ZIP CRC checks, all 11,680 other
+source members and the final v3 signature pass verification. Reports are
+`/tmp/opencode/lavender-yuv-build-check.json`, its companion `.log`, and
+`/tmp/opencode/lavender-yuv-output-check.json`.
+
+A comparative ART verifier run processed the affected classes without new hard
+errors. Whole-APK verification exits `1` on both source and patched APKs because
+of the same three existing `getFrontMaxFPS()` errors in the Mona, Pissaro and
+Psyche profiles in `classes7.dex`; this is not a full ART verification pass.
+The logs are `/tmp/opencode/lavender-yuv-source-art.log` and
+`/tmp/opencode/lavender-yuv-patched-art.log`.
+
+Build and bytecode checks cannot establish the device's actual output colors or
+the cause of the reported normal-watermark close. After rebuilding and flashing,
+compare the same scene with parallel enabled and (1) no watermark, (2) Leica
+watermark and (3) normal watermark. Test repeated captures and rotation. If the
+normal watermark still closes the app, collect a fresh log immediately afterward
+using one of the methods below.
 
 ### Collect directly on the phone when working from a remote server
 

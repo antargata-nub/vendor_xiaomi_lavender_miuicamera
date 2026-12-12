@@ -145,8 +145,12 @@ input with `tools/patch_miuicamera_reprocessor.py`, selecting the existing
 above is still the checked-in source and runtime extraction input. The patch
 requires that exact APK SHA-256 and `classes4.dex` SHA-256
 `2b1a2b3cbf13362c95e6e1860233897588927976ba6733fe9af5f160ca91dd89`.
-Only one instruction byte and the DEX integrity fields change; other member
-contents, including every native library, are preserved. The generated APK is
+The same patch now routes software JPEG encoding and watermark-region extraction
+through the APK's stride-aware `ImageUtil.h(Image)` NV21 converter. It adjusts the
+JPEG dimensions and watermark coordinates for the image crop. Only the factory
+constant, three audited instruction blocks and the DEX integrity fields change;
+other member contents, including every native library, are preserved. Replacement
+blocks are NOP-padded to retain all original DEX offsets. The generated APK is
 signed with the ROM platform certificate by `android_app_import`.
 
 Verify the relevant source blobs from this repository root:
