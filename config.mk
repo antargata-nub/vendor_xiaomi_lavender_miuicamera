@@ -58,3 +58,29 @@ PRODUCT_PACKAGES += \
     libcamera_mianode_jni.xiaomi \
     MiuiCamera \
     MiuiExtraPhoto
+
+# ARM64 parallel engine and its DT_NEEDED closure. The existing APK runtime
+# supplies libc++_shared.so; keep the stock ARM32 QCamera libraries separate.
+PRODUCT_PACKAGES += \
+    leica_parallel_probe \
+    libmialgoengine_miuicamera \
+    libarcsoft_high_dynamic_range_miuicamera \
+    libarcsoft_low_light_hdr_miuicamera \
+    libmpbase_miuicamera \
+    libarcsoft_beautyshot_miuicamera \
+    libarcsoft_dualcam_refocus_miuicamera \
+    libarcsoft_dualcam_refocus_rear_t_miuicamera \
+    libarcsoft_dualcam_refocus_rear_w_miuicamera \
+    libarcsoft_dualcam_refocus_front_miuicamera \
+    libarcsoft_portrait_lighting_miuicamera \
+    libarcsoft_portrait_lighting_c_miuicamera \
+    libarcsoft_distortion_correction_miuicamera \
+    libarcsoft_bodyslim_miuicamera \
+    libalhLDC_miuicamera \
+    libalAILDC_miuicamera \
+    libalCFR_miuicamera \
+    libmibokeh_855_miuicamera \
+    libHalSuperSensorServer_miuicamera \
+    libSuperSensor_miuicamera \
+    libSuperSensorCPU_miuicamera \
+    libVDClearShot_miuicamera

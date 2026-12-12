@@ -83,6 +83,9 @@ directory to finish before starting another one.
   in the camera APK, and enabled Soong ELF checks for both libraries.
 - Supplied the ARM64 calibration library's `libmpbase.so` lookup through the
   port's existing `libgallery_mpbase.so` implementation.
+- Installed the legacy ARM64 parallel engine, its algorithm dependency set and
+  bokeh data from the pinned Raphael donor, with ELF checks and SP-HAL labels.
+  Parallel capture remains an opt-in device test until verified on lavender.
 
 Google Photos is the default thumbnail viewer, following the upstream port.
 Install Google Photos to use that integration. The camera settings can select a
@@ -141,23 +144,46 @@ are still pending.
 
 ## Parallel processing and zoom
 
-Parallel processing is unsupported by the current vendor stack. The supplied
-`libcamera_algoup_jni.xiaomi.so` loads `/vendor/lib64/libmialgoengine.so` at runtime,
-but this tree does not supply that engine. Its JNI wrapper alone cannot process
-the frames. Enabling parallel processing can therefore leave capture waiting for
-results. Supporting it requires a compatible engine, its dependencies and a
-matching HAL/metadata path, followed by device testing.
+The supplied capture log contains nine identical crashes in the JPEG stage:
+`VirtualCameraReprocessor` tries to open camera ID `-1` while the HAL reports
+only IDs `0` and `1`. The build now patches the APK's hardcoded reprocessor choice
+to its existing `SOFTWARE_CODEC` implementation. This keeps parallel processing
+available and compresses processed YUV without a virtual camera. The source APK
+is hash-checked and the generated APK is signed by the normal platform app import.
+Changing `preferred_image_reprocessor_type` in an overlay cannot fix this APK,
+because its factory ignores that resource. See [PARALLEL_PROCESSING.md](PARALLEL_PROCESSING.md)
+for the patch and regression checks. Software JPEG encoding may cost more CPU,
+memory and time; runtime stability still needs testing on the phone.
 
-An ARM64 engine and its algorithm dependencies have been located in the ArrowOS
-Raphael vendor tree. See [the native dependency investigation](PARALLEL_PROCESSING.md)
-for pinned sources, checksums, ABI findings and the remaining device requirements.
-These are donor candidates; parallel capture on lavender is still unverified.
+This tree now installs `/vendor/lib64/libmialgoengine.so`, its ARM64 algorithm
+dependencies, single-camera ClearShot and the bokeh engine's two data files.
+This fixes the missing native payload identified in the earlier investigation.
+The libraries come from ArrowOS Raphael at revision
+`3fc6b089bb7c75aee10afc58107d6bddc18a88d3`; the existing Leica APK C++ runtime is
+reused. See [PARALLEL_PROCESSING.md](PARALLEL_PROCESSING.md) for the exact sources,
+checksums, build rules and remaining mode/HAL requirements.
 
-Keep parallel processing, front/portrait/night parallel processing and MiVi2
-disabled. If the camera freezes after enabling one of these options, disable it
-again and force-stop/reopen the app. If settings cannot be opened, clearing the
-camera application's storage resets its preferences and permissions; it does
-not delete photos in DCIM.
+After building and flashing the complete ROM, run:
+
+```bash
+adb shell /system/bin/leica_parallel_probe
+```
+
+The probe must load the engine and ClearShot through SP-HAL and resolve their
+entry points. It does not process a frame or test the camera app's SELinux domain.
+Start with rear **Photo**, normal resolution, Universal settings enabled and
+HDR/AI/beauty off. Enable only the main **Parallel processing** switch and restart
+the app. Check startup logs for `reprocessorType = SOFTWARE_CODEC` and capture
+logs for `SoftwareCodecReprocessor` JPEG completion. Test saved JPEGs, repeated
+captures, 1x/2x, rotation, and reopening the app with SELinux enforcing. Defaults
+remain off until this test succeeds on lavender.
+
+Keep front/portrait/night/ultra parallel processing and MiVi2 disabled for this
+initial test. Dual-camera ClearShot, lavender ClearShot tuning and the Raphael
+DSP implementation have not been validated. If capture stalls, collect diagnostics
+while the mode is still open, then disable the main switch and force-stop/reopen
+the app. If settings cannot be opened, clearing the camera application's storage
+resets preferences and permissions; it does not delete photos in DCIM.
 
 For the 1x/2x buttons, enable **Enable universal settings (BETA)** in the camera
 settings and restart the app. This is also the default for new app data in this
@@ -184,8 +210,18 @@ separately; they depend on the exposed vendor tags, sensor and processing paths.
 Leica UI/filter support does not imply Xiaomi's newer ISP processing is present.
 
 When reporting a problem, include the mode, sensor variant, whether Universal
-settings is enabled and whether pinch zoom works. Record the problem from app
-startup (stop with Ctrl+C after reproducing it):
+settings is enabled and whether pinch zoom works.
+
+If development runs on a remote server without access to the phone, collect a
+report directly on the phone: reproduce the crash, note its time, then open
+**Settings > System > Developer options > Take bug report** ("Ambil laporan bug").
+Wait for the completion notification and save/share the ZIP, then transfer it to
+the server for analysis. Root and a ROM rebuild are not required. Collect it
+promptly before rebooting, while the relevant logs remain buffered.
+
+The ADB commands below require a computer that can communicate with the phone;
+run the collector on that computer. Record the problem from app startup (stop
+with Ctrl+C after reproducing it):
 
 ```bash
 adb shell am force-stop com.android.camera
@@ -202,6 +238,22 @@ bash tools/collect_camera_diagnostics.sh /tmp/lavender-camera-diagnostics
 Keep the failing mode open while collecting. The output directory must be new.
 Use `ANDROID_SERIAL` when multiple devices are connected. This script reads the
 device state; it does not reset preferences or clear logs.
+
+For an intermittent crash after taking a photo, start recording **before** opening
+Leica, reproduce it, and press Ctrl+C in the recording terminal:
+
+```bash
+bash tools/collect_camera_diagnostics.sh --record /tmp/lavender-camera-crash
+```
+
+Keep the device connected while it collects the final reports. Record the
+mode/resolution, HDR/AI/beauty/filter and watermark settings, capture speed and
+whether the photo was saved. Start analysis with `logcat-live.txt`,
+`logcat-crash.txt` and `camera-exit-info.txt`; exit history distinguishes a Java
+crash, native crash, ANR or low-memory termination. The script also collects
+system-app crash reports from DropBox when available. Reopening or force-stopping
+the camera before collection can add another exit record, so preserve the crash
+evidence first. This script update runs on the host and needs no ROM rebuild.
 
 While the camera is frozen or the failing mode is still open, use another
 terminal to capture:

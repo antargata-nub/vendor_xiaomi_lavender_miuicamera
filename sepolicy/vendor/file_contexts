@@ -31,6 +31,7 @@
 /vendor/lib(64)?/libmialgo_ie_capture\.so                                        u:object_r:same_process_hal_file:s0
 /vendor/lib(64)?/libmialgo_utils\.so                                             u:object_r:same_process_hal_file:s0
 /vendor/lib(64)?/libmibokeh_660\.so                                              u:object_r:same_process_hal_file:s0
+/vendor/lib64/libmibokeh_855\.so                                               u:object_r:same_process_hal_file:s0
 /vendor/lib(64)?/libmiStereoFactoryRemapLib\.so                                  u:object_r:same_process_hal_file:s0
 /vendor/lib(64)?/libmpbase\.so                                                   u:object_r:same_process_hal_file:s0
 /vendor/lib(64)?/librelight_only\.so                                             u:object_r:same_process_hal_file:s0

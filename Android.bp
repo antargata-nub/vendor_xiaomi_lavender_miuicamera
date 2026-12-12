@@ -7,6 +7,22 @@
 soong_namespace {
 }
 
+// Checks the same SP-HAL load and entry points used by the camera JNI on-device.
+cc_binary {
+    name: "leica_parallel_probe",
+    srcs: ["tools/leica_parallel_probe.cpp"],
+    compile_multilib: "64",
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    shared_libs: [
+        "libdl",
+        "libvndksupport",
+    ],
+}
+
 // SNPE is loaded in the vendor namespace. Its NDK C++ runtime must be ARM64
 // and installed there too; the stock lavender runtime is only ARM32.
 cc_prebuilt_library_shared {
@@ -144,10 +160,26 @@ cc_prebuilt_library_shared {
     prefer: true,
 }
 
+// This APK hardcodes VIRTUAL_CAMERA and ignores the preferred-reprocessor
+// resource. Lavender has no virtual camera; encode processed YUV in software.
+python_binary_host {
+    name: "lavender_leica_patch_reprocessor",
+    main: "tools/patch_miuicamera_reprocessor.py",
+    srcs: ["tools/patch_miuicamera_reprocessor.py"],
+}
+
+genrule {
+    name: "lavender_leica_camera_apk",
+    tools: ["lavender_leica_patch_reprocessor"],
+    srcs: ["proprietary/system/priv-app/MiuiCamera/MiuiCamera.apk"],
+    out: ["MiuiCamera.apk"],
+    cmd: "$(location lavender_leica_patch_reprocessor) $(in) $(out)",
+}
+
 android_app_import {
     name: "MiuiCamera",
     owner: "xiaomi",
-    apk: "proprietary/system/priv-app/MiuiCamera/MiuiCamera.apk",
+    apk: ":lavender_leica_camera_apk",
     overrides: [
         "Aperture",
         "Camera2",

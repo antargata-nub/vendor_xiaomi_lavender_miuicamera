@@ -1,5 +1,102 @@
 # Catatan perubahan lavender / Leica
 
+## 2026-12-12 — Perbaikan pemilihan encoder JPEG untuk parallel processing
+
+Log `lavender-camera-log.txt` dari pengguna berisi sembilan crash identik pada
+`JpegEncoderThread`: `VirtualCameraReprocessor.openVTCamera` mencoba ID `-1`,
+sedangkan kamera yang dilaporkan HAL hanya `[0, 1]`. Pada capture yang memiliki
+log lengkap, postprocessor sudah menerima YUV lalu gagal ketika mulai encode JPEG.
+
+`ReprocessorFactory.init(Context)` pada APK ini mengunci indeks enum ke `0`
+(`VIRTUAL_CAMERA`) dan mengabaikan resource `preferred_image_reprocessor_type`.
+Genrule baru pada `Android.bp` menjalankan `tools/patch_miuicamera_reprocessor.py`
+untuk mengganti satu byte instruksi menjadi indeks `2` (`SOFTWARE_CODEC`).
+Implementasi bawaan ini memakai `YuvImage.compressToJpeg` dan callback JPEG yang
+sudah ada, sehingga hasil parallel tidak perlu membuka kamera virtual.
+
+Patch memeriksa SHA-256 APK/DEX dan konteks instruksi, lalu memperbarui SHA-1 dan
+Adler-32 DEX. Isi member ZIP lainnya dipertahankan. APK sumber dan checksum
+provenance tetap asli; APK hasil genrule ditandatangani oleh import app dengan
+sertifikat platform ROM. `tools/test_patch_miuicamera_reprocessor.py` memeriksa
+batas perubahan instruksi, integritas DEX/ZIP, kesamaan payload lain dan penolakan
+input yang tidak dikenal atau penimpaan APK sumber.
+
+Lima pengujian host lolos. Build modul `MiuiCamera` berhasil (exit code `0`,
+338,1 detik, 187 langkah). Disassembly APK output memastikan satu-satunya
+perubahan factory adalah konstanta `0` menjadi `2`. CRC ZIP, kesamaan 11.680
+member APK lainnya dan tanda tangan v3 lolos verifikasi. Bukti lokal tersedia
+di `/tmp/opencode/lavender-reprocessor-build-check.json`, companion `.log`, dan
+`/tmp/opencode/lavender-reprocessor-output-check.json`. Build ini menghasilkan
+APK baru; ZIP ROM lengkap belum dikemas ulang pada tahap ini.
+
+Parallel tetap opt-in. Encoder software dapat menambah waktu, CPU dan memori.
+Kestabilan capture harus diverifikasi setelah flash dengan log
+`reprocessorType = SOFTWARE_CODEC` dan hasil JPEG yang terbaca, termasuk pengulangan
+capture serta pengaturan yang memicu crash sebelumnya.
+
+## 2026-12-12 — Diagnosis crash setelah capture parallel
+
+Pengguna mengonfirmasi parallel processing sudah menghasilkan foto pada lavender,
+tetapi aplikasi kadang crash setelah jepret, termasuk saat foto berhasil tersimpan.
+Belum tersedia stack trace/log perangkat untuk menetapkan penyebabnya.
+
+Lingkungan pengembangan berada di server yang tidak terhubung ke HP. Panduan
+menambahkan pengambilan ZIP laporan bug langsung melalui Opsi pengembang di HP,
+lalu transfer file ke server untuk analisis. Perintah ADB dalam panduan hanya
+berlaku pada komputer yang memang bisa berkomunikasi dengan HP.
+
+`tools/collect_camera_diagnostics.sh` sekarang menerima `--record`: logcat semua
+buffer direkam sejak sebelum reproduksi sampai Ctrl+C, lalu script menyimpan
+buffer crash, exit-info paket kamera, laporan Java/native system-app di DropBox,
+memori dan diagnostik kamera. Bukti crash dikumpulkan sebelum dump/probe loader.
+Script tidak menghapus data/log atau force-stop kamera. Panduan dan status uji
+pengguna dicatat di README dan PARALLEL_PROCESSING.md. Perubahan ini memperbaiki
+pengumpulan bukti; belum merupakan perbaikan runtime untuk crash acak tersebut.
+
+Validasi host: sintaks Bash dan whitespace lolos. Pengujian dengan ADB tiruan
+memastikan mode snapshot menyimpan bukti crash lebih dahulu, kegagalan satu
+perintah tidak menghentikan koleksi, direktori lama ditolak, dan Ctrl+C pada
+shell maupun grup terminal mempertahankan log lalu mengambil laporan akhir
+tanpa meninggalkan proses perekam. Perangkat offline dan argumen salah juga
+ditangani. Pengujian ini memvalidasi pengumpul log, bukan kestabilan kamera.
+
+## 2026-12-12 — Integrasi engine parallel ARM64
+
+Perbaikan ini memasang dependensi yang sebelumnya hanya tersedia di folder
+investigasi. `libmialgoengine.so` dan 20 library pendamping diimpor dari ArrowOS
+Raphael revision `3fc6b089bb7c75aee10afc58107d6bddc18a88d3`.
+Runtime `libc++_shared.so` dari APK Leica yang sudah ada dipakai kembali dan
+dua aset bokeh donor ikut dipasang di `/vendor/etc/camera`.
+
+- `parallel-processing.mk`: modul vendor ARM64 dengan pemeriksaan SONAME,
+  DT_NEEDED dan simbol. Aturan Make dapat memakai `libgrallocutils` SDM660 dan
+  memeriksa blob OpenCL/CDSP ARM64 yang dipasang oleh common tree.
+- `Android.mk` / `config.mk`: memasukkan aturan dan paket khusus Leica lavender.
+- `sepolicy/vendor/file_contexts`: label SP-HAL untuk `libmibokeh_855.so`.
+- `.gitattributes`: LFS untuk dua aset bokeh, selain aturan `.so` yang sudah ada.
+- `tools/import_parallel_blobs.py` / `parallel-processing-assets.sha256`:
+  sumber pinned dan verifikasi checksum yang dapat diulang.
+- `parallel-processing-fixups.sha256`: checksum lima library setelah melepas
+  kebutuhan versi lama pada 19 simbol AHardwareBuffer/RPC yang sudah diekspor
+  provider saat ini. Hanya entri `.gnu.version` berubah; kode algoritme, layout
+  ELF, SONAME dan DT_NEEDED tetap identik. Pemeriksaan ELF tetap diaktifkan.
+- `Android.bp` / `tools/leica_parallel_probe.cpp`: alat uji pemuatan engine dan
+  ClearShot melalui jalur SP-HAL yang dipakai JNI, tanpa memproses frame.
+- `tools/collect_camera_diagnostics.sh`: menambahkan hasil probe dan label/file
+  dependensi parallel ke laporan ADB.
+
+Switch parallel utama tetap opt-in untuk tes Photo belakang. Tidak ada perangkat
+ADB terhubung untuk verifikasi capture. Portrait/front/night/ultra parallel,
+MiVi2, dual-camera ClearShot dan tuning lavender masih memerlukan validasi.
+
+Build modul berhasil (exit code `0`, 296,4 detik, 458 langkah) untuk semua
+library impor, SNPE/runtime, overlay, probe, aset dan policy SELinux. Pemeriksaan
+ELF, neverallow, konteks dan kompatibilitas Treble lolos. Verifikasi output
+mencocokkan 25 checksum file terpasang dan label SP-HAL pada 29 library vendor
+di rantai dependensi. Bukti lokal: `/tmp/opencode/lavender-parallel-build-check.json`,
+`lavender-parallel-build-check.log` dan `lavender-parallel-output-check.json`.
+Build ini belum menghasilkan ZIP ROM baru atau membuktikan hasil capture HP.
+
 ## Inventaris untuk publikasi manual
 
 [PUSH_GUIDE.md](PUSH_GUIDE.md) memuat repo/branch/remote yang diperiksa, daftar

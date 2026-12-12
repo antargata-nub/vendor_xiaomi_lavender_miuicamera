@@ -124,10 +124,30 @@ Their runtime callers and compatible implementations must be established before
 claiming interpolated slow motion, saliency processing or OCR support. The supplied
 HyperOS ZIP does not contain these libraries either.
 
-The missing engine and its complete mode/HAL contract are still not fulfilled by
-this archive or these two native dependency fixes. Parallel processing and MiVi2
-defaults remain disabled. See [PARALLEL_PROCESSING.md](PARALLEL_PROCESSING.md) for
-the donor investigation and remaining integration requirements.
+The HyperOS archive and these two native dependency fixes do not supply an
+engine. The later parallel integration imports the engine and 20 companion
+libraries from the pinned ArrowOS Raphael donor, plus its two bokeh data files.
+The APK-derived runtime above is reused rather than replaced by the donor runtime.
+`tools/import_parallel_blobs.py` verifies original source hashes, applies only the
+19 symbol-version metadata changes documented in `PARALLEL_PROCESSING.md`, and
+verifies the five modified file hashes against `parallel-processing-fixups.sha256`.
+The original manifest and asset manifest cover the other files. Algorithm code
+and ELF layouts are unchanged. All imported `.so` files and bokeh data use Git LFS.
+
+Parallel processing and MiVi2 defaults remain disabled for device validation.
+See [PARALLEL_PROCESSING.md](PARALLEL_PROCESSING.md) for build wiring, provenance,
+remaining mode/HAL requirements and the on-device SP-HAL probe.
+
+The capture crash log also identifies an APK-side JPEG encoder failure:
+`VirtualCameraReprocessor` opens camera ID `-1`. The build now generates its app
+input with `tools/patch_miuicamera_reprocessor.py`, selecting the existing
+`SOFTWARE_CODEC` enum instead of the hardcoded `VIRTUAL_CAMERA`. The original APK
+above is still the checked-in source and runtime extraction input. The patch
+requires that exact APK SHA-256 and `classes4.dex` SHA-256
+`2b1a2b3cbf13362c95e6e1860233897588927976ba6733fe9af5f160ca91dd89`.
+Only one instruction byte and the DEX integrity fields change; other member
+contents, including every native library, are preserved. The generated APK is
+signed with the ROM platform certificate by `android_app_import`.
 
 Verify the relevant source blobs from this repository root:
 

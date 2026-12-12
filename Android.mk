@@ -3,6 +3,8 @@ LOCAL_PATH := $(call my-dir)
 ifeq ($(TARGET_DEVICE),lavender)
 ifneq ($(WITH_LAVENDER_LEICA_CAMERA),false)
 
+include $(LOCAL_PATH)/parallel-processing.mk
+
 EXTRAPHOTOLIBS := \
     libdoc_photo.so \
     libdoc_photo_c++_shared.so \
