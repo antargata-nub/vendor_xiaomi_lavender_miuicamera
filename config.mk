@@ -47,11 +47,12 @@ PRODUCT_COPY_FILES += \
     $(LAVENDER_MIUICAMERA_PATH)/proprietary/system/lib64/libmibokeh_gallery.so:$(TARGET_COPY_OUT_SYSTEM)/lib64/libmibokeh_gallery.so \
     $(LAVENDER_MIUICAMERA_PATH)/proprietary/system/lib64/librefocus.so:$(TARGET_COPY_OUT_SYSTEM)/lib64/librefocus.so \
     $(LAVENDER_MIUICAMERA_PATH)/proprietary/system/lib64/librefocus_mibokeh.so:$(TARGET_COPY_OUT_SYSTEM)/lib64/librefocus_mibokeh.so \
-    $(LAVENDER_MIUICAMERA_PATH)/proprietary/vendor/lib64/libSNPE.so:$(TARGET_COPY_OUT_VENDOR)/lib64/libSNPE.so \
     $(call find-copy-subdir-files,*,$(LAVENDER_MIUICAMERA_PATH)/proprietary/vendor/etc,$(TARGET_COPY_OUT_VENDOR)/etc) \
     $(call find-copy-subdir-files,*,$(LAVENDER_MIUICAMERA_PATH)/proprietary/vendor/camera,$(TARGET_COPY_OUT_VENDOR)/camera)
 
 PRODUCT_PACKAGES += \
+    libc++_shared_miuicamera \
+    libSNPE_miuicamera \
     libcamera_algoup_jni.xiaomi \
     libcamera_jpegutil_jni.xiaomi \
     libcamera_mianode_jni.xiaomi \

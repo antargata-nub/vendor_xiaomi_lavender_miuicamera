@@ -7,6 +7,43 @@
 soong_namespace {
 }
 
+// SNPE is loaded in the vendor namespace. Its NDK C++ runtime must be ARM64
+// and installed there too; the stock lavender runtime is only ARM32.
+cc_prebuilt_library_shared {
+    name: "libc++_shared_miuicamera",
+    stem: "libc++_shared",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libc++_shared.so"],
+    strip: {
+        none: true,
+    },
+    shared_libs: [
+        "libc",
+        "libdl",
+    ],
+}
+
+cc_prebuilt_library_shared {
+    name: "libSNPE_miuicamera",
+    stem: "libSNPE",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libSNPE.so"],
+    strip: {
+        none: true,
+    },
+    shared_libs: [
+        "libc++_shared_miuicamera",
+        "libdl",
+        "liblog",
+        "libc",
+        "libm",
+    ],
+}
+
 cc_prebuilt_library_shared {
     name: "libcamera_algoup_jni.xiaomi",
     owner: "xiaomi",

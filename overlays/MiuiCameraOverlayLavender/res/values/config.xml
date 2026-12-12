@@ -4,7 +4,12 @@
     <bool name="pref_leica_default">true</bool>
     <bool name="pref_gphotos_default">true</bool>
 
-    <!-- Lavender uses the QCamera HAL, without Xiaomi's MiAlgoEngine service. -->
+    <!-- Use the port's zoom configuration. The built-in Lavender profile has
+         two zoom ratios, but this APK's multi-button click handler requires
+         the universal configuration to handle those buttons. -->
+    <bool name="use_universal_settings">true</bool>
+
+    <!-- Parallel JNI requires libmialgoengine.so, absent from lavender's QCamera stack. -->
     <bool name="pref_camera_parallel_process_enable_default">false</bool>
     <bool name="pref_parallelfront_default">false</bool>
     <bool name="pref_parallelportrait_default">false</bool>
@@ -24,13 +29,14 @@
     <bool name="pref_camera_video_sat60fps_enable_default">false</bool>
     <bool name="pref_camera_ultra_wide_ldc_default">false</bool>
 
-    <!-- Start with HAL-advertised video modes; do not force 60fps or EIS. -->
+    <!-- Use rear EIS 2.0 for normal video. The HAL still checks sensor support,
+         stream size and the framework stabilization request. -->
     <bool name="pref_1080p60_default">false</bool>
     <bool name="pref_front1080p60_default">false</bool>
     <bool name="pref_4k60_default">false</bool>
-    <bool name="pref_eis_default">false</bool>
+    <bool name="pref_eis_default">true</bool>
     <bool name="pref_front_eis_default">false</bool>
     <bool name="pref_1080p60EIS_default">false</bool>
     <bool name="pref_4kEIS_default">false</bool>
-    <bool name="pref_camera_movie_solid_default">false</bool>
+    <bool name="pref_camera_movie_solid_default">true</bool>
 </resources>
