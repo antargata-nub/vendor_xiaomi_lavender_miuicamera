@@ -1,11 +1,45 @@
 # Catatan perubahan lavender / Leica
 
+## 2026-12-13 — Pemilihan encoder capture dan warna I420 watermark Leica
+
+Pengguna mengoreksi hasil uji ROM dengan `7eab12e`: parallel ON + watermark Leica
+memberi warna salah tanpa FC; watermark biasa dan OFF memberi warna normal tetapi
+FC. Parallel OFF normal pada ketiganya. Log baru `parallel-watermark-off.txt`
+menunjukkan default startup sudah `SOFTWARE_CODEC`, lalu proses yang sama memilih
+`VIRTUAL_CAMERA` ketika setup/capture dan crash saat membuka ID `-1`.
+
+`LocalParallelService.l()` memilih encoder sendiri dari konfigurasi `d7`, sehingga
+patch default factory sebelumnya belum mencakup capture. Patcher build sekarang
+juga mengganti indeks enum di `classes.dex` menjadi `2` (`SOFTWARE_CODEC`), dengan
+verifikasi SHA-256 DEX/blok dan checksum DEX terpisah.
+
+Warna Leica memakai converter berbeda, `ImageUtil.f(Image)`, yang dapat membalik
+U/V ketika metadata Xiaomi tidak tersedia. Body converter sekarang membaca plane
+Android Y/U/V memakai row/pixel stride masing-masing dan menyusun I420. Pembacaan
+indeks absolut mempertahankan posisi buffer; ukuran tetap frame penuh sesuai
+dimensi yang dipakai `CvWatermarkUtil` untuk crop berikutnya. Tidak perlu frame
+NV21 perantara. Dugaan penyebab warna masih perlu pembandingan foto di HP.
+
+Delapan tes host lolos, termasuk menjalankan instruksi converter dengan sampel
+Y/U/V berbeda, padding, chroma planar/interleaved dan buffer bersama NV21.
+Disassembly/reassembly lima kelas terkait lolos. Perbandingan ART tidak menambah
+hard error; tiga error profil bawaan APK tetap ada. Bukti bytecode:
+`/tmp/opencode/lavender-i420-bytecode-check.json`.
+
+Build modul `MiuiCamera` berhasil (exit `0`, 275,6 detik, 186 langkah). Kedua DEX
+APK terpasang cocok dengan hasil patch yang diuji; CRC ZIP, kesamaan 11.679 member
+lain dan tanda tangan platform v3 lolos. Laporan:
+`/tmp/opencode/lavender-i420-build-check.json` dan
+`/tmp/opencode/lavender-i420-output-check.json`. APK baru siap masuk rebuild ROM;
+ZIP ROM belum dikemas pada tahap ini. Retest warna Leica, ketiga pilihan watermark,
+capture berulang dan latensi tetap diperlukan setelah flash.
+
 ## 2026-12-12 — Normalisasi YUV encoder software dan area watermark
 
-Setelah fix pemilihan encoder, pengguna melaporkan Photo parallel dengan watermark
+Laporan awal setelah fix pemilihan encoder menyebut Photo parallel dengan watermark
 Leica dapat menyimpan foto, tetapi warna salah meskipun watermark dimatikan dan
 watermark biasa masih FC. Belum ada log baru untuk mengidentifikasi exception
-watermark biasa.
+watermark biasa pada saat itu. Koreksi hasil uji dan log lanjutan dicatat di atas.
 
 `tools/patch_miuicamera_reprocessor.py` sekarang mengganti salinan buffer mentah
 pada `SoftwareCodecReprocessor.doCompress()` dan helper penyimpan area watermark

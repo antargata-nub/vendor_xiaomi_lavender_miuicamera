@@ -1,6 +1,6 @@
 # Parallel processing: native integration and device validation
 
-Investigated on 2026-12-12 for the Leica Universal 5.0 Beta 8.3 APK in this tree.
+Investigated on 2026-12-12/13 for the Leica Universal 5.0 Beta 8.3 APK in this tree.
 
 ## Report from device testing
 
@@ -45,8 +45,9 @@ The Soong genrule `lavender_leica_camera_apk` applies the patch before the exist
 `MiuiCamera` app import signs it with the ROM platform certificate. The script
 requires the pinned source APK and DEX SHA-256, checks the instruction context
 and original block hashes, and recomputes the DEX SHA-1 and Adler-32 fields.
-In addition to the factory constant, the YUV follow-up below replaces three
-instruction blocks, NOP-padding them to retain the DEX layout. All other ZIP
+In addition to the factory constant, the follow-ups below replace four instruction
+blocks in `classes4.dex` and one capture-selection block in `classes.dex`,
+NOP-padding them to retain both DEX layouts. All other ZIP
 member contents are preserved. The checked-in APK and
 `camera-blob-provenance.sha256` continue to identify the original payload.
 
@@ -76,15 +77,18 @@ switch, start with rear Photo at normal resolution and HDR/AI/beauty off, and
 check `SoftwareCodecReprocessor` JPEG completion plus saved, readable photos.
 Repeat captures, rotation, 1x/2x and reopening. Then retest the settings that
 triggered the supplied crash, including filters/watermarks when applicable.
-If logs still select `VIRTUAL_CAMERA`, check whether an installed app update is
-overriding the new system APK using `adb shell pm path com.android.camera`.
+The later device log below shows that startup selection alone is insufficient:
+`LocalParallelService` independently chooses the capture encoder. Both choices
+are now patched. An installed app update can also override the system APK;
+check its path with `adb shell pm path com.android.camera` when diagnosing a build.
 
 ### YUV colors and normal watermark follow-up
 
-After the factory fix, the user reports that parallel Photo with the Leica
-watermark saves successfully. Colors are incorrect even without a watermark,
-and the normal watermark still closes the app. The available device log predates
-these symptoms, so it does not identify the normal-watermark exception.
+After the factory fix, the initial user report was that parallel Photo with the
+Leica watermark saves successfully, colors are incorrect even without a watermark,
+and the normal watermark still closes the app. The corrected device results below
+supersede that initial color report. At this investigation stage, the available
+device log predated these symptoms.
 
 `SoftwareCodecReprocessor.doCompress()` bulk-copies the Y buffer and plane 2,
 then presents them to `YuvImage` as NV21. This assumes interleaved VU and ignores
@@ -122,6 +126,111 @@ compare the same scene with parallel enabled and (1) no watermark, (2) Leica
 watermark and (3) normal watermark. Test repeated captures and rotation. If the
 normal watermark still closes the app, collect a fresh log immediately afterward
 using one of the methods below.
+
+### Device results after commit 7eab12e
+
+The user confirms testing a rebuilt/flashed ROM containing `7eab12e` and clarifies
+the results as follows. This supersedes the earlier report that colors were also
+incorrect without a watermark:
+
+| Parallel processing | Watermark | Saved image colors | App behavior |
+| --- | --- | --- | --- |
+| On | Leica | Incorrect | No force close reported |
+| On | Normal | Normal | Force closes |
+| On | Off | Normal | Force closes |
+| Off | Any of these settings | Normal | Normal |
+
+The Leica route in `PostProcessor` uses `ImageUtil.f(Image)` and passes its bytes
+to `CvWatermarkUtil` as I420. It bypasses the software JPEG encoder and the NV21
+converter changed by `7eab12e`. `ImageUtil.f` selects U/V plane order using a Xiaomi
+camera capability; a missing capability selects the opposite order from Android's
+standard Y/U/V planes. This is a candidate for the remaining Leica color issue;
+comparison photos have not been supplied to confirm it on the device.
+
+### Capture encoder override confirmed by the newer log
+
+`/home/ganendra4u/downloads/parallel-watermark-off.txt` covers the rebuilt/flashed
+`7eab12e` ROM with parallel enabled and watermark off. In the same process,
+PID 10035, it records:
+
+```text
+12-13 06:35:03.788 ReprocessorFactory: reprocessorType = SOFTWARE_CODEC
+12-13 06:35:03.813 ReprocessorFactory: getReprocessor: type = VIRTUAL_CAMERA
+12-13 06:35:12.589 ReprocessorFactory: getReprocessor: type = VIRTUAL_CAMERA
+12-13 06:35:12.592 VirtualCameraReprocessor: openVTCamera: -1
+12-13 06:35:12.595 AndroidRuntime: FATAL EXCEPTION: JpegEncoderThread
+java.lang.IllegalArgumentException: getCameraCharacteristics:786:
+Unable to retrieve camera characteristics for unknown device -1:
+No such file or directory (-2)
+```
+
+The patched startup constant is therefore present. `LocalParallelService.l()` in
+`classes.dex` selects the encoder independently: it caches `DataItemFeature.A9()`
+(the `d7` configuration) and passes `ReprocessorType.values()[cachedChoice]` to
+`getReprocessor`. This overrides the software default during setup and submit.
+The follow-up replaces the index read at `0x76ec4e` with `const/4 v1, 2` and a
+NOP, so every call through this service returns the software encoder. The
+`classes.dex` source hash and the original instruction hash are required before
+patching, and that DEX's integrity fields are recomputed independently.
+
+This log establishes the watermark-off crash. The normal watermark uses the
+same encoder selection, but its reported close still needs retesting to determine
+whether an additional exception remains.
+
+### Leica I420 color follow-up
+
+The follow-up also replaces the conversion body of `ImageUtil.f(Image)` in
+`classes4.dex`. It retains the existing null/`YUV_420_888` checks and return,
+reads plane 0 as Y, plane 1 as U and plane 2 as V, and packs them consecutively
+as I420. Each plane uses its own row/pixel strides. Absolute indexed reads
+avoid bulk-copy assumptions about buffer capacity or position and do not consume
+the caller's plane positions. The Xiaomi capability lookup is removed from this
+conversion path.
+
+This converter retains `Image.getWidth()`/`getHeight()` rather than returning
+only `Image.getCropRect()`: `CvWatermarkUtil` interprets the buffer using the
+task's full YUV dimensions and performs its own I420 crop, including square
+photos. It allocates only the final I420 buffer through the existing byte-array
+pool. There is no intermediate NV21 frame. Per-sample reads can affect capture
+latency; device timing remains to be measured.
+
+All eight host tests pass. The added behavioral checks execute the emitted DEX
+instructions with synthetic planes, resolve invoke operands against the source
+DEX method table, and compare the complete output against distinct Y/U/V values.
+Cases cover planar and interleaved chroma, row padding, truncated final-row
+padding, shared NV21 storage, nonzero buffer positions and a crop smaller than
+the full frame. Null/format rejection, both DEX checksums, audited change bounds,
+ZIP integrity, preservation of other members and source protection also pass.
+The host instruction runner is not an Android runtime or a physical color test.
+
+Disassembly/reassembly succeeds for all five affected classes. Comparative ART
+verification processes those classes with no new hard errors; the same three
+pre-existing Mona/Pissaro/Psyche errors keep whole-APK verification at exit `1`.
+The local report is `/tmp/opencode/lavender-i420-bytecode-check.json`.
+
+The `MiuiCamera` module build completed with exit `0` in 275.6 seconds (186
+scheduled steps). The installed APK contains the exact tested output for both
+DEX members:
+
+| DEX member | Patched SHA-256 |
+| --- | --- |
+| `classes.dex` | `ad6c341d025a9e653622b7f05b51939ccfcfca0222f61c2f55d2b2dcedf2be32` |
+| `classes4.dex` | `9e8c68fa83f3e59bca25cdf9adac0865642f79d2312841e09351d41b16a4e175` |
+
+ZIP CRC checks, all 11,679 other source member contents and the platform v3
+signature pass verification. The output is
+`out/target/product/lavender/system/priv-app/MiuiCamera/MiuiCamera.apk` relative
+to the Android root. Build/output reports are
+`/tmp/opencode/lavender-i420-build-check.json`, its companion `.log`, and
+`/tmp/opencode/lavender-i420-output-check.json`. This module build does not
+package a new flashable ROM.
+
+After building/flashing the follow-up, compare the same scene with parallel on
+and (1) Leica watermark, (2) normal watermark and (3) watermark off. Include a
+parallel-off photo as the color reference. Repeat captures, rotation and app
+reopening, and check both startup and capture logs for software selection.
+There is no connected ADB device on this host; the resulting photo colors and
+runtime stability remain unverified.
 
 ### Collect directly on the phone when working from a remote server
 

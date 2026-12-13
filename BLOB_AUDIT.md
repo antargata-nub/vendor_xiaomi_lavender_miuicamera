@@ -141,15 +141,22 @@ remaining mode/HAL requirements and the on-device SP-HAL probe.
 The capture crash log also identifies an APK-side JPEG encoder failure:
 `VirtualCameraReprocessor` opens camera ID `-1`. The build now generates its app
 input with `tools/patch_miuicamera_reprocessor.py`, selecting the existing
-`SOFTWARE_CODEC` enum instead of the hardcoded `VIRTUAL_CAMERA`. The original APK
+`SOFTWARE_CODEC` enum at both factory initialization and `LocalParallelService`'s
+independent capture selection. The original APK
 above is still the checked-in source and runtime extraction input. The patch
-requires that exact APK SHA-256 and `classes4.dex` SHA-256
+requires that exact APK SHA-256, `classes.dex` SHA-256
+`04cf5e23152eacf980b20b5812d7f0e7fe0e5fa736f2e1f7638b82f17b2a1b26`
+and `classes4.dex` SHA-256
 `2b1a2b3cbf13362c95e6e1860233897588927976ba6733fe9af5f160ca91dd89`.
 The same patch now routes software JPEG encoding and watermark-region extraction
 through the APK's stride-aware `ImageUtil.h(Image)` NV21 converter. It adjusts the
-JPEG dimensions and watermark coordinates for the image crop. Only the factory
-constant, three audited instruction blocks and the DEX integrity fields change;
-other member contents, including every native library, are preserved. Replacement
+JPEG dimensions and watermark coordinates for the image crop. The separate Leica
+`ImageUtil.f(Image)` converter now packs full-frame I420 using Android's Y/U/V
+plane order and independent plane strides; it no longer relies on a Xiaomi
+chroma-order capability. Only the factory constant, four audited instruction
+blocks in `classes4.dex`, one capture-selection block in `classes.dex` and both
+DEX integrity fields change. Other member contents, including every native
+library, are preserved. Replacement
 blocks are NOP-padded to retain all original DEX offsets. The generated APK is
 signed with the ROM platform certificate by `android_app_import`.
 

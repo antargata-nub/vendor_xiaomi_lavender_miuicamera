@@ -144,10 +144,11 @@ are still pending.
 
 ## Parallel processing and zoom
 
-The supplied capture log contains nine identical crashes in the JPEG stage:
+The initial capture log contains nine identical crashes in the JPEG stage:
 `VirtualCameraReprocessor` tries to open camera ID `-1` while the HAL reports
-only IDs `0` and `1`. The build now patches the APK's hardcoded reprocessor choice
-to its existing `SOFTWARE_CODEC` implementation. This keeps parallel processing
+only IDs `0` and `1`. The build now patches both the APK's hardcoded default and
+the separate capture encoder selection to its existing `SOFTWARE_CODEC`
+implementation. This keeps parallel processing
 available and compresses processed YUV without a virtual camera. The source APK
 is hash-checked and the generated APK is signed by the normal platform app import.
 Changing `preferred_image_reprocessor_type` in an overlay cannot fix this APK,
@@ -155,13 +156,22 @@ because its factory ignores that resource. See [PARALLEL_PROCESSING.md](PARALLEL
 for the patch and regression checks. Software JPEG encoding may cost more CPU,
 memory and time; runtime stability still needs testing on the phone.
 
-Follow-up device testing found incorrect photo colors with parallel processing,
-including captures without a watermark, and a close with the normal watermark.
 The build patch now normalizes all three Y/U/V planes using their row and pixel
 strides before software JPEG encoding and watermark-region extraction. It also
 uses the image crop dimensions and translates watermark coordinates accordingly.
-Retest colors with no watermark, Leica watermark and normal watermark after the
-rebuild. The normal-watermark close still needs a fresh crash log if it persists.
+Device testing of commit `7eab12e` now reports incorrect colors with the Leica
+watermark but no close; normal watermark and watermark off give normal colors
+but force close with parallel enabled. All three settings work with parallel off.
+
+The newer `parallel-watermark-off.txt` log confirms that startup selects software,
+but `LocalParallelService` overrides it with `VIRTUAL_CAMERA` during setup and
+capture. The build patch now forces software at that selection too. Leica uses a
+separate I420 converter whose Qualcomm fallback reverses U/V when a Xiaomi
+capability is absent. It now reads Android's standard Y/U/V plane order using
+each plane's strides, without consuming buffer positions. It preserves the full
+frame dimensions expected by Leica's watermark crop. These follow-up changes
+still need device testing for colors, capture latency and repeated-photo stability;
+see [PARALLEL_PROCESSING.md](PARALLEL_PROCESSING.md).
 
 This tree now installs `/vendor/lib64/libmialgoengine.so`, its ARM64 algorithm
 dependencies, single-camera ClearShot and the bokeh engine's two data files.

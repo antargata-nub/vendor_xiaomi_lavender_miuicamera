@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Use software JPEG encoding with stride-aware NV21 in the pinned lavender APK."""
+"""Fix parallel JPEG routing and YUV conversion in the pinned lavender APK."""
 
 import argparse
 import hashlib
@@ -12,6 +12,17 @@ import zlib
 APK_SHA256 = "60966ca19120dd9ac31a24620da143cfbf2dfa2ddbe40565c319ff966ca02748"
 DEX_MEMBER = "classes4.dex"
 DEX_SHA256 = "2b1a2b3cbf13362c95e6e1860233897588927976ba6733fe9af5f160ca91dd89"
+CAPTURE_DEX_MEMBER = "classes.dex"
+CAPTURE_DEX_SHA256 = "04cf5e23152eacf980b20b5812d7f0e7fe0e5fa736f2e1f7638b82f17b2a1b26"
+
+# LocalParallelService.l() independently selects the capture encoder using the
+# device's cached d7 configuration, overriding the patched factory default.
+# Replace sget v1, LocalParallelService.c:I with const/4 v1, 2 and a NOP.
+# This covers both initial setup and submit() without opening a virtual camera.
+CAPTURE_OFFSET = 0x76EC4E
+CAPTURE_SIZE = 4
+CAPTURE_SHA256 = "be250402d4f7b46b26c4422dfb4b21fc7dc08e5443e631cb01e5c2678e88f72a"
+CAPTURE_REPLACEMENT = bytes.fromhex("12 21")
 
 # ReprocessorFactory.init(Context), code_item at 0x454ee8, insns at 0x454ef8:
 #   invoke-static {}, ReprocessorType.values()
@@ -96,6 +107,66 @@ WATERMARK_REPLACEMENT = bytes.fromhex(
 )
 
 
+# ImageUtil.f(Image): read standard Android planes in Y/U/V order into I420.
+# The original Qualcomm fallback swaps U/V when a Xiaomi capability is missing,
+# and its bulk reads consume plane positions and include buffer padding.
+# Keep the null/format checks and final return-object v3 at their original offsets.
+# Read full-image dimensions: CvWatermarkUtil uses those dimensions and crops the
+# I420 frame itself. Absolute ByteBuffer.get(index) leaves plane positions intact.
+I420_OFFSET = 0x5B6038
+I420_SIZE = 470
+I420_SHA256 = "3b807530156edac23fd49fe8199a20da7078cd56bd5d9844608f7950314578bc"
+I420_REPLACEMENT = bytes.fromhex(
+    "74 01 56 02 11 00"  # invoke-virtual/range {p0}, Image.getWidth()
+    "0a 00"              # move-result v0
+    "74 01 53 02 11 00"  # invoke-virtual/range {p0}, Image.getHeight()
+    "0a 01"              # move-result v1
+    "74 01 54 02 11 00"  # invoke-virtual/range {p0}, Image.getPlanes()
+    "0c 02"              # move-result-object v2
+    "71 00 d2 4e 00 00"  # invoke-static {}, ByteArrayPool.c()
+    "0c 03"              # move-result-object v3
+    "92 04 00 01"        # mul-int v4, v0, v1
+    "da 04 04 03"        # mul-int/lit8 v4, v4, 3
+    "db 04 04 02"        # div-int/lit8 v4, v4, 2
+    "6e 20 d3 4e 43 00"  # invoke-virtual {v3,v4}, ByteArrayPool.get(int)
+    "0c 03"              # move-result-object v3
+    "12 04"              # const/4 v4, 0 (plane)
+    "12 05"              # const/4 v5, 0 (output offset)
+    "21 26"              # plane: array-length v6, v2
+    "35 64 34 00"        # if-ge v4, v6, done
+    "46 06 02 04"        # aget-object v6, v2, v4
+    "6e 10 4c 02 06 00"  # invoke-virtual {v6}, Plane.getBuffer()
+    "0c 07"              # move-result-object v7
+    "6e 10 4e 02 06 00"  # invoke-virtual {v6}, Plane.getRowStride()
+    "0a 08"              # move-result v8
+    "6e 10 4d 02 06 00"  # invoke-virtual {v6}, Plane.getPixelStride()
+    "0a 09"              # move-result v9
+    "01 0a"              # move v10, v0
+    "01 1b"              # move v11, v1
+    "38 04 06 00"        # if-eqz v4, rows
+    "e1 0a 00 01"        # shr-int/lit8 v10, v0, 1
+    "e1 0b 01 01"        # shr-int/lit8 v11, v1, 1
+    "12 0c"              # rows: const/4 v12, 0
+    "35 bc 18 00"        # row: if-ge v12, v11, next_plane
+    "92 0e 0c 08"        # mul-int v14, v12, v8
+    "12 0d"              # const/4 v13, 0
+    "35 ad 10 00"        # column: if-ge v13, v10, next_row
+    "92 0f 0d 09"        # mul-int v15, v13, v9
+    "b0 ef"              # add-int/2addr v15, v14
+    "6e 20 4d f6 f7 00"  # invoke-virtual {v7,v15}, ByteBuffer.get(int)
+    "0a 0f"              # move-result v15
+    "4f 0f 03 05"        # aput-byte v15, v3, v5
+    "d8 05 05 01"        # add-int/lit8 v5, v5, 1
+    "d8 0d 0d 01"        # add-int/lit8 v13, v13, 1
+    "28 f1"              # goto column
+    "d8 0c 0c 01"        # next_row: add-int/lit8 v12, v12, 1
+    "28 e9"              # goto row
+    "d8 04 04 01"        # next_plane: add-int/lit8 v4, v4, 1
+    "28 cc"              # goto plane
+    # done: NOP padding leads to the existing return-object v3.
+)
+
+
 def replace_block(data, offset, size, expected_hash, replacement):
     if hashlib.sha256(data[offset:offset + size]).hexdigest() != expected_hash:
         raise ValueError("Unexpected instruction block at " + hex(offset))
@@ -112,6 +183,22 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def finish_dex(patched):
+    # DEX signature covers bytes 32..end; Adler-32 also covers the new signature.
+    patched[12:32] = hashlib.sha1(patched[32:]).digest()
+    struct.pack_into("<I", patched, 8, zlib.adler32(patched[12:]) & 0xFFFFFFFF)
+    return bytes(patched)
+
+
+def patch_capture_dex(original):
+    if hashlib.sha256(original).hexdigest() != CAPTURE_DEX_SHA256:
+        raise ValueError("Unexpected classes.dex SHA-256; re-audit the APK before patching")
+    patched = bytearray(original)
+    replace_block(patched, CAPTURE_OFFSET, CAPTURE_SIZE, CAPTURE_SHA256,
+                  CAPTURE_REPLACEMENT)
+    return finish_dex(patched)
+
+
 def patch_dex(original):
     if hashlib.sha256(original).hexdigest() != DEX_SHA256:
         raise ValueError("Unexpected classes4.dex SHA-256; re-audit the APK before patching")
@@ -124,12 +211,13 @@ def patch_dex(original):
     replace_block(patched, YUV_OFFSET, YUV_SIZE, YUV_SHA256, YUV_REPLACEMENT)
     replace_block(patched, JPEG_RECT_OFFSET, JPEG_RECT_SIZE,
                   JPEG_RECT_SHA256, JPEG_RECT_REPLACEMENT)
+    replace_block(patched, I420_OFFSET, I420_SIZE, I420_SHA256, I420_REPLACEMENT)
     replace_block(patched, WATERMARK_OFFSET, WATERMARK_SIZE,
                   WATERMARK_SHA256, WATERMARK_REPLACEMENT)
-    # DEX signature covers bytes 32..end; Adler-32 also covers the new signature.
-    patched[12:32] = hashlib.sha1(patched[32:]).digest()
-    struct.pack_into("<I", patched, 8, zlib.adler32(patched[12:]) & 0xFFFFFFFF)
-    return bytes(patched)
+    return finish_dex(patched)
+
+
+DEX_PATCHERS = {CAPTURE_DEX_MEMBER: patch_capture_dex, DEX_MEMBER: patch_dex}
 
 
 def patch_apk(source, output):
@@ -139,13 +227,15 @@ def patch_apk(source, output):
         raise ValueError("Unexpected MiuiCamera APK SHA-256; re-audit the APK before patching")
 
     with zipfile.ZipFile(source) as original:
-        patched = patch_dex(original.read(DEX_MEMBER))
+        patched = {name: transform(original.read(name))
+                   for name, transform in DEX_PATCHERS.items()}
         # Repacking removes the old APK signing block. android_app_import signs
         # the generated APK with the ROM platform certificate after this step.
         with zipfile.ZipFile(output, "w") as result:
             result.comment = original.comment
             for entry in original.infolist():
-                data = patched if entry.filename == DEX_MEMBER else original.read(entry)
+                data = (patched[entry.filename] if entry.filename in patched
+                        else original.read(entry))
                 result.writestr(entry, data)
 
 
